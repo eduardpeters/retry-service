@@ -90,3 +90,11 @@ class JobRepository:
         results = self.db.exec(stmt).all()
 
         return [result.to_job() for result in results]
+
+    def list_pending_jobs(self, cutoff: datetime) -> list[Job]:
+        stmt = select(JobModel).where(
+            JobModel.status == Status.PENDING, JobModel.next_retry_at <= cutoff
+        )
+        results = self.db.exec(stmt).all()
+
+        return [result.to_job() for result in results]

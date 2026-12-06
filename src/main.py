@@ -1,6 +1,7 @@
 import asyncio
 import logging
 from contextlib import asynccontextmanager
+from datetime import UTC, datetime
 from typing import Annotated
 
 from fastapi import Depends, FastAPI, HTTPException, status
@@ -9,6 +10,7 @@ from pydantic import UUID4
 from models.jobs import Job, JobCreate, JobCreateResponse, JobReadResponse
 from repository.jobs import JobRepository
 from services.retries import handle_failed_jobs
+from services.worker import handle_pending_jobs
 from session import SessionDep, create_db_and_tables, get_unmanaged_session
 
 logging.basicConfig(
@@ -20,6 +22,7 @@ logger = logging.getLogger(__name__)
 
 
 MONITOR_DELAY_SECONDS = 2
+WORKER_DELAY_SECONDS = 1
 
 
 def get_job_repository(session: SessionDep) -> JobRepository:
@@ -47,12 +50,35 @@ async def schedule_retries():
         await asyncio.sleep(MONITOR_DELAY_SECONDS)
 
 
+def check_pending_jobs():
+    with get_unmanaged_session() as session:
+        repository = get_job_repository(session)
+        success, failed = handle_pending_jobs(repository, datetime.now(UTC))
+        logger.info(
+            f"Worker completed {success + failed} jobs. ({success} success | {failed} failed)"
+        )
+
+
+async def schedule_worker():
+    while True:
+        try:
+            await asyncio.to_thread(check_pending_jobs)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Worker failed")
+
+        await asyncio.sleep(WORKER_DELAY_SECONDS)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db_and_tables()
-    task = asyncio.create_task(schedule_retries())
+    scheduler_task = asyncio.create_task(schedule_retries())
+    worker_task = asyncio.create_task(schedule_worker())
     yield
-    task.cancel()
+    scheduler_task.cancel()
+    worker_task.cancel()
 
 
 app = FastAPI(lifespan=lifespan)
