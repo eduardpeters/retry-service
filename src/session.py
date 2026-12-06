@@ -19,4 +19,8 @@ def get_session():
         yield session
 
 
+def get_unmanaged_session():
+    return Session(engine)
+
+
 SessionDep = Annotated[Session, Depends(get_session)]

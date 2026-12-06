@@ -1,5 +1,5 @@
 from datetime import UTC, datetime
-from enum import StrEnum, auto
+from enum import IntEnum, StrEnum, auto
 from typing import Self
 from uuid import uuid4
 
@@ -14,12 +14,22 @@ class Status(StrEnum):
     DEAD = auto()
 
 
+class Outcome(IntEnum):
+    PENDING = 0
+    SUCCESS_200 = 200
+    SUCCESS_202 = 202
+    FAILED_429 = 429
+    FAILED_500 = 500
+    FAILED_503 = 503
+    FAILED_OTHER = 599
+
+
 class Job(BaseModel):
     id: UUID4
     status: Status
     url: str
     payload: dict
-    outcome: str
+    outcome: Outcome
     attempts: int
     next_retry_at: datetime
     created_at: datetime
@@ -33,7 +43,7 @@ class Job(BaseModel):
             status=Status.PENDING,
             url=url,
             payload=payload,
-            outcome="",
+            outcome=Outcome.PENDING,
             attempts=0,
             next_retry_at=now,
             created_at=now,

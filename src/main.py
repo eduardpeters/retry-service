@@ -1,19 +1,58 @@
+import asyncio
+import logging
 from contextlib import asynccontextmanager
 from typing import Annotated
 
-from fastapi import Depends, FastAPI
+from fastapi import Depends, FastAPI, HTTPException, status
 from pydantic import UUID4
 
-from dependencies import get_job_repository
 from models.jobs import Job, JobCreate, JobCreateResponse, JobReadResponse
 from repository.jobs import JobRepository
-from session import create_db_and_tables
+from services.retries import handle_failed_jobs
+from session import SessionDep, create_db_and_tables, get_unmanaged_session
+
+logging.basicConfig(
+    level=logging.INFO,
+    format="%(asctime)s %(levelname)s %(name)s: %(message)s",
+)
+
+logger = logging.getLogger(__name__)
+
+
+MONITOR_DELAY_SECONDS = 2
+
+
+def get_job_repository(session: SessionDep) -> JobRepository:
+    return JobRepository(db=session)
+
+
+def check_failed_jobs():
+    with get_unmanaged_session() as session:
+        repository = get_job_repository(session)
+        retriable, dead = handle_failed_jobs(repository)
+        logger.info(f"Scheduled {retriable} jobs for retry")
+        if dead:
+            logger.warning(f"{dead} jobs flagged as dead")
+
+
+async def schedule_retries():
+    while True:
+        try:
+            await asyncio.to_thread(check_failed_jobs)
+        except asyncio.CancelledError:
+            raise
+        except Exception:
+            logger.exception("Scheduling retries failed")
+
+        await asyncio.sleep(MONITOR_DELAY_SECONDS)
 
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     create_db_and_tables()
+    task = asyncio.create_task(schedule_retries())
     yield
+    task.cancel()
 
 
 app = FastAPI(lifespan=lifespan)
@@ -37,6 +76,9 @@ def create_job(data: JobCreate, repository: RepositoryDep):
 
 @app.get("/jobs/{id}", response_model=JobReadResponse)
 def get_job(id: UUID4, repository: RepositoryDep):
-    print("requested", id)
     job = repository.read(id)
+
+    if not job:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
     return job
