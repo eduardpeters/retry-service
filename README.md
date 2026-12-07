@@ -23,7 +23,7 @@ No tests available at this moment. Planned for end to end and unit tests.
 
 ## Design
 
-This is a *FastAPI* application that spins up two threads at startup, one for the scheduler and one for the worker. These two perform periodic polls of the jobs stored in a *SQLite* database. The worker simulates work and randomizes the result of each job so that the scheduler can act on failed jobs.
+This is a *FastAPI* application that spins up two background tasks at startup, one for the scheduler and one for the worker. These two perform periodic polls of the jobs stored in a *SQLite* database. The worker simulates work and randomizes the result of each job so that the scheduler can act on failed jobs.
 This design avoids setting up separate services for a database, workers and even queues. But is does come with tradeoffs such as having to use polling, which introduces some additional delay to carrying out tasks. There is a single worker as the communication channel is the database and this avoids having to control concurrent access to the same rows, but it also means this is not a design that scales.
 
 ### Job lifecycle
@@ -50,7 +50,7 @@ In the current scenario jobs are only picked up by their status and there are on
 ### Multiple worker safety
 
 Since there is only one scheduler and worker the current application has no measures for this. However, there may be multiple stages to how this can be handled.
-A first step if using this same model where workers are threads and they read from the same SQLite database is to share a lock on the ID of the job they claim.
+A first step if using this same model where workers are background tasks and they read from the same SQLite database is to share a lock on the ID of the job they claim.
 A future iteration of the services might entail using a database such as *PostgreSQL* and separating the responsibilities of the scheduler and the workers by making them separate services themselves, so each can scale as needed. The lock in this case can be handled by the database on a row level.
 
 ### Testing retry logic
@@ -65,5 +65,5 @@ Unit tests were planned for the handling of failed jobs and the enforcing of ret
 - The most important: **tests**, which should direct the design and shape of the functions
 - Better error handling. In particular for the worker as it can fail and keep the task as _running_ blocking all further processing
 - A demo script that launches the service and creates jobs for processing instead of relying on sending manual requests
-- I am interested in the multiple worker scenario in the current setup. While I would not favor it for production as is, it appears the worker threads do light async work and it might be possible to spawn multiple by relying on application level locks. 
+- I am interested in the multiple worker scenario in the current setup. While I would not favor it for production as is, it appears the worker background tasks do light async work and it might be possible to spawn multiple by relying on application level locks. 
 - I believe using queues might improve the overall design to make the job pipeline much clearer and avoid relying on the local database to communicate.
