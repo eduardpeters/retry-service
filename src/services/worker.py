@@ -14,6 +14,7 @@ def handle_pending_jobs(repository: JobRepository, cutoff: datetime) -> tuple[in
     for pending in pending_jobs:
         # Claim the job as running (to handle multiple we need a locking mechanism, ideally DB managed)
         pending.status = Status.RUNNING
+        pending.attempts += 1
         pending.updated_at = datetime.now(UTC)
         repository.update(pending)
 

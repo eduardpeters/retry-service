@@ -35,7 +35,6 @@ def handle_failed_jobs(repository: JobRepository) -> tuple[int, int]:
         else:
             retry_count += 1
             # Schedule a retry
-            failed.attempts += 1
             failed.next_retry_at = calculate_next_retry_at(failed)
             failed.status = Status.PENDING
 
