@@ -11,7 +11,7 @@ MAX_RETRY_DELAY = 16
 def calculate_next_retry_at(job: Job) -> datetime:
     delay = min(BASE_RETRY_DELAY * 2 ** (job.attempts - 1), MAX_RETRY_DELAY)
 
-    return job.next_retry_at + timedelta(seconds=delay)
+    return job.updated_at + timedelta(seconds=delay)
 
 
 def should_flag_as_dead(job: Job) -> bool:
